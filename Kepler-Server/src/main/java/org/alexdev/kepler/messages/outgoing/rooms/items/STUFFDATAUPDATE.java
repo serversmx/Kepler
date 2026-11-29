@@ -18,7 +18,7 @@ public class STUFFDATAUPDATE extends MessageComposer {
             this.item.serialise(response);
         } else {
             response.writeString(this.item.getId());
-            response.writeString(this.item.getCustomData());
+            response.writeString(this.item.getDefinition().getRoomCustomData(this.item.getCustomData()));
         }
     }
 

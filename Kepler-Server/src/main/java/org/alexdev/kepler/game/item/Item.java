@@ -356,7 +356,7 @@ public class Item {
                         response.writeString("");
                     }
                 } else {
-                    response.writeString(this.customData);
+                    response.writeString(definition.getRoomCustomData(this.customData));
                 }
 
             }

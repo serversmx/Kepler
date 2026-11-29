@@ -120,6 +120,41 @@ public class ItemDefinition {
     }
 
     /**
+     * Executive Gate's v14 Active Object Extension uses numeric states on the wire,
+     * while gate persistence and collision use C/O. Other gate assets use C/O directly.
+     */
+    public String getRoomCustomData(String customData) {
+        if (usesNumericGateClientState()) {
+            if ("C".equals(customData)) {
+                return "1";
+            }
+            if ("O".equals(customData)) {
+                return "2";
+            }
+        }
+
+        return customData;
+    }
+
+    /** Convert the Executive Gate client's state before applying normal gate validation. */
+    public String getInteractionCustomData(String customData) {
+        if (usesNumericGateClientState()) {
+            if ("1".equals(customData)) {
+                return "C";
+            }
+            if ("2".equals(customData)) {
+                return "O";
+            }
+        }
+
+        return customData;
+    }
+
+    private boolean usesNumericGateClientState() {
+        return "exe_gate".equals(this.sprite) && this.hasBehaviour(ItemBehaviour.GATE);
+    }
+
+    /**
      * Get custom data that is safe for the hand strip inventory packet.
      *
      * @param customData the persisted custom data

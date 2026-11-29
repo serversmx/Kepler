@@ -90,6 +90,7 @@ public class SETSTUFFDATA implements MessageEvent {
         String newData = null;
 
         if (item.hasBehaviour(ItemBehaviour.GATE)) {
+            itemData = item.getDefinition().getInteractionCustomData(itemData);
             if (itemData.equals("O") || itemData.equals("C")) {
                 newData = itemData;
 
