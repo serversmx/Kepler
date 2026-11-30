@@ -277,72 +277,126 @@ public class ItemDao {
         }
     }
 
-    /**
-     * Redeem credit furniture atomicly
-     *
-     * @param amount credit amount to increase by
-     * @param userID user ID
-     */
-    public static int redeemCreditItem(int amount, int itemID, int userID) {
-        int updatedAmount = -1;
-        Connection conn = null;
-        PreparedStatement updateQuery = null;
-        PreparedStatement fetchQuery = null;
-        ResultSet row = null;
-
+    /** Redeem one owned room item using only its current server-side definition. */
+    public static int redeemCreditItem(int itemID, int userID, int definitionID) {
+        Connection connection = null;
         try {
-            conn = Storage.getStorage().getConnection();
-
-            // We disable autocommit to make sure the following queries share the same atomic transaction
-            conn.setAutoCommit(false);
-
-            deleteItemRows(conn, List.of(itemID));
-
-            // Increase credits
-            updateQuery = Storage.getStorage().prepare("UPDATE users SET credits = credits + ? WHERE id = ?", conn);
-            updateQuery.setInt(1, amount);
-            updateQuery.setInt(2, userID);
-            updateQuery.execute();
-
-            // Fetch increased amount
-            fetchQuery = Storage.getStorage().prepare("SELECT credits FROM users WHERE id = ?", conn);
-            fetchQuery.setInt(1, userID);
-            row = fetchQuery.executeQuery();
-
-            // Commit these queries
-            conn.commit();
-
-            // Set amount
-            if (row != null && row.next()) {
-                updatedAmount = row.getInt("credits");
-            }
-
+            connection = Storage.getStorage().getConnection();
+            return redeemCreditItem(connection, itemID, userID, definitionID);
         } catch (Exception e) {
-            // Reset amount
-            updatedAmount = -1;
-
-            try {
-                // Rollback these queries
-                if (conn != null) conn.rollback();
-            } catch(SQLException re) {
-                Storage.logError(re);
-            }
-
             Storage.logError(e);
+            return -1;
         } finally {
-            try {
-                if (conn != null) conn.setAutoCommit(true);
-            } catch (SQLException ce) {
-                Storage.logError(ce);
-            }
+            Storage.closeSilently(connection);
+        }
+    }
 
-            Storage.closeSilently(row);
-            Storage.closeSilently(updateQuery);
-            Storage.closeSilently(fetchQuery);
-            Storage.closeSilently(conn);
+    static int redeemCreditItem(Connection connection, int itemID, int userID, int definitionID)
+            throws SQLException {
+        boolean previousAutoCommit = connection.getAutoCommit();
+        connection.setAutoCommit(false);
+        Exception transactionFailure = null;
+        boolean rollbackFailed = false;
+        try {
+            int credits = consumeCreditItem(connection, itemID, userID, definitionID);
+            if (credits < 0) {
+                rollbackFailed = true;
+                connection.rollback();
+                rollbackFailed = false;
+            } else {
+                connection.commit();
+            }
+            return credits;
+        } catch (SQLException | RuntimeException e) {
+            transactionFailure = e;
+            if (!rollbackFailed) {
+                try {
+                    connection.rollback();
+                } catch (SQLException rollbackFailure) {
+                    e.addSuppressed(rollbackFailure);
+                    rollbackFailed = true;
+                }
+            }
+            throw e;
+        } finally {
+            // A failed rollback must never be followed by an implicit commit.
+            if (!rollbackFailed) {
+                try {
+                    connection.setAutoCommit(previousAutoCommit);
+                } catch (SQLException restoreFailure) {
+                    if (transactionFailure != null) {
+                        transactionFailure.addSuppressed(restoreFailure);
+                    } else {
+                        throw restoreFailure;
+                    }
+                }
+            }
+        }
+    }
+
+    private static int consumeCreditItem(Connection connection, int itemID, int userID, int definitionID)
+            throws SQLException {
+        if (itemID <= 0 || userID <= 0 || definitionID <= 0) {
+            return -1;
         }
 
-        return updatedAmount;
+        int amount;
+        // Room membership is authorized by the handler's live room item manager. Placement saves
+        // are queued, so DB room_id can still be 0 or an old room immediately after placement.
+        // Lock current ownership and definition, without flushing or overwriting queued item data.
+        try (PreparedStatement query = connection.prepareStatement(
+                "SELECT d.sprite, d.behaviour FROM items i JOIN items_definitions d ON d.id = i.definition_id " +
+                        "WHERE i.id = ? AND i.user_id = ? AND i.definition_id = ? FOR UPDATE")) {
+            query.setInt(1, itemID);
+            query.setInt(2, userID);
+            query.setInt(3, definitionID);
+            try (ResultSet row = query.executeQuery()) {
+                if (!row.next()) {
+                    return -1;
+                }
+                String behaviour = row.getString("behaviour");
+                String sprite = row.getString("sprite");
+                if (behaviour == null || Arrays.stream(behaviour.split(","))
+                        .noneMatch("REDEEMABLE"::equalsIgnoreCase)) {
+                    return -1;
+                }
+                amount = ItemDefinition.parseRedeemCreditValue(sprite);
+                if (amount <= 0) {
+                    return -1;
+                }
+            }
+        }
+
+        try (PreparedStatement delete = connection.prepareStatement(
+                "DELETE FROM items WHERE id = ? AND user_id = ? AND definition_id = ?")) {
+            delete.setInt(1, itemID);
+            delete.setInt(2, userID);
+            delete.setInt(3, definitionID);
+            if (delete.executeUpdate() != 1) {
+                return -1;
+            }
+        }
+        try (PreparedStatement deleteLinks = connection.prepareStatement(
+                "DELETE FROM items_teleporter_links WHERE item_id = ? OR linked_id = ?")) {
+            deleteLinks.setInt(1, itemID);
+            deleteLinks.setInt(2, itemID);
+            deleteLinks.executeUpdate();
+        }
+        try (PreparedStatement update = connection.prepareStatement(
+                "UPDATE users SET credits = credits + ? WHERE id = ? AND credits >= 0 AND credits <= ?")) {
+            update.setInt(1, amount);
+            update.setInt(2, userID);
+            update.setInt(3, Integer.MAX_VALUE - amount);
+            if (update.executeUpdate() != 1) {
+                return -1;
+            }
+        }
+        try (PreparedStatement query = connection.prepareStatement("SELECT credits FROM users WHERE id = ?")) {
+            query.setInt(1, userID);
+            try (ResultSet row = query.executeQuery()) {
+                return row.next() ? row.getInt("credits") : -1;
+            }
+        }
     }
 
     /**

@@ -4,9 +4,12 @@ import org.alexdev.kepler.game.item.interactors.InteractionType;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 public class ItemDefinition {
     public static final double DEFAULT_TOP_HEIGHT = 0.001;
+    private static final Pattern CREDIT_FURNITURE_SPRITE = Pattern.compile("CF_([1-9][0-9]*)_[A-Za-z][A-Za-z0-9_]*");
 
     private int id;
     private String sprite;
@@ -101,6 +104,29 @@ public class ItemDefinition {
         return this.behaviourList.contains(behaviour);
     }
 
+    /** Credit furniture's face value comes from its definition, never client custom data. */
+    public int getRedeemCreditValue() {
+        return this.hasBehaviour(ItemBehaviour.REDEEMABLE) ? parseRedeemCreditValue(this.sprite) : 0;
+    }
+
+    /** Parse the face value; callers must separately verify REDEEMABLE behaviour. */
+    public static int parseRedeemCreditValue(String sprite) {
+        if (sprite == null) {
+            return 0;
+        }
+
+        Matcher matcher = CREDIT_FURNITURE_SPRITE.matcher(sprite);
+        if (!matcher.matches()) {
+            return 0;
+        }
+
+        try {
+            return Integer.parseInt(matcher.group(1));
+        } catch (NumberFormatException ignored) {
+            return 0;
+        }
+    }
+
     /**
      * Normalise item custom data before it is persisted or serialised in rooms.
      *
@@ -108,6 +134,11 @@ public class ItemDefinition {
      * @return the client-safe room custom data
      */
     public String normaliseCustomData(String customData) {
+        int creditValue = this.getRedeemCreditValue();
+        if (creditValue > 0) {
+            return Integer.toString(creditValue);
+        }
+
         if (customData == null) {
             customData = "";
         }
@@ -120,10 +151,15 @@ public class ItemDefinition {
     }
 
     /**
-     * Executive Gate's v14 Active Object Extension uses numeric states on the wire,
-     * while gate persistence and collision use C/O. Other gate assets use C/O directly.
+     * Credit furniture needs its face value for the redeem dialog. Executive Gate's
+     * v14 extension uses numeric wire states while gate persistence uses C/O.
      */
     public String getRoomCustomData(String customData) {
+        int creditValue = this.getRedeemCreditValue();
+        if (creditValue > 0) {
+            return Integer.toString(creditValue);
+        }
+
         if (usesNumericGateClientState()) {
             if ("C".equals(customData)) {
                 return "1";

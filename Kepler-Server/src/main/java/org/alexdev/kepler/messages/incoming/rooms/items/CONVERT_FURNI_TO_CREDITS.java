@@ -32,15 +32,13 @@ public class CONVERT_FURNI_TO_CREDITS implements MessageEvent {
 
         Item item = room.getItemManager().getById(itemId);
 
-        if (item == null || !item.hasBehaviour(ItemBehaviour.REDEEMABLE)) {
+        if (item == null || item.getOwnerId() != player.getDetails().getId()
+                || !item.hasBehaviour(ItemBehaviour.REDEEMABLE)) {
             return;
         }
 
-        // Sprite is of format CF_50_goldbar. This retrieves the 50 part
-        Integer amount = Integer.parseInt(item.getDefinition().getSprite().split("_")[1]);
-
         // Delete item and update credits amount in one atomic operation
-        int currentAmount = ItemDao.redeemCreditItem(amount, itemId, player.getDetails().getId());
+        int currentAmount = ItemDao.redeemCreditItem(itemId, player.getDetails().getId(), item.getDefinition().getId());
 
         // Couldn't redeem item (database error)
         if (currentAmount == -1) {
