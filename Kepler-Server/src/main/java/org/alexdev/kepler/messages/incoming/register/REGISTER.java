@@ -2,6 +2,7 @@ package org.alexdev.kepler.messages.incoming.register;
 
 import org.alexdev.kepler.dao.mysql.PlayerDao;
 import org.alexdev.kepler.game.player.Player;
+import org.alexdev.kepler.game.player.ClubFigurePolicy;
 import org.alexdev.kepler.game.player.PlayerManager;
 import org.alexdev.kepler.messages.types.MessageEvent;
 import org.alexdev.kepler.server.netty.streams.NettyRequest;
@@ -97,6 +98,8 @@ public class REGISTER implements MessageEvent {
         if (hashedPassword == null)
             return;
 
+        // Registration creates a free account; no Club entitlement exists yet.
+        figure = ClubFigurePolicy.normalise(figure, false);
         PlayerDao.register(username, hashedPassword, figure, gender, email, birthday);
         //System.out.println(name + " / " + figure + " / " + gender + " / " + email + " / " + birthday + " / " + password);
     }

@@ -2,6 +2,7 @@ package org.alexdev.kepler.messages.incoming.user;
 
 import org.alexdev.kepler.dao.mysql.PlayerDao;
 import org.alexdev.kepler.game.player.Player;
+import org.alexdev.kepler.game.player.ClubFigurePolicy;
 import org.alexdev.kepler.game.player.PlayerManager;
 import org.alexdev.kepler.messages.outgoing.user.UPDATE_OK;
 import org.alexdev.kepler.messages.types.MessageEvent;
@@ -63,7 +64,8 @@ public class UPDATE implements MessageEvent {
         Object figure = PlayerManager.getInstance().getRegisterValue(registerValues, "figure");
         boolean updatedFigure = false;
         if (figure != null) {
-            player.getDetails().setFigure((String) figure);
+            player.getDetails().setFigure(ClubFigurePolicy.normalise(
+                    (String) figure, player.getDetails().hasClubSubscription()));
             updatedFigure = true;
         }
 

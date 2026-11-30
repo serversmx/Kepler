@@ -6,6 +6,9 @@ import org.alexdev.kepler.dao.mysql.PlayerDao;
 import org.alexdev.kepler.game.item.Item;
 import org.alexdev.kepler.game.item.ItemManager;
 import org.alexdev.kepler.game.player.Player;
+import org.alexdev.kepler.game.player.ClubFigurePolicy;
+import org.alexdev.kepler.messages.outgoing.rooms.user.FIGURE_CHANGE;
+import org.alexdev.kepler.messages.outgoing.user.USER_OBJECT;
 import org.alexdev.kepler.messages.outgoing.rooms.badges.AVAILABLE_BADGES;
 import org.alexdev.kepler.messages.outgoing.club.CLUB_INFO;
 import org.alexdev.kepler.messages.outgoing.alert.ALERT;
@@ -230,12 +233,36 @@ public class ClubSubscription {
         return TimeUnit.valueOf(GameConfiguration.getInstance().getString("club.gift.timeunit")).toSeconds(GameConfiguration.getInstance().getInteger("club.gift.interval"));
     }
 
-    /**
-     * Refresh club page for user.
-     *
-     * @param player the player to check against
-     */
+    /** Persist and broadcast only when an expired/free account still wears VIP hair. */
+    public static boolean refreshFigure(Player player) {
+        String previous = player.getDetails().getFigure();
+        String figure = ClubFigurePolicy.normalise(previous, player.getDetails().hasClubSubscription());
+        if (java.util.Objects.equals(previous, figure)) {
+            return false;
+        }
+
+        player.getDetails().setFigure(figure);
+        PlayerDao.saveDetails(player.getDetails());
+        player.send(new USER_OBJECT(player.getDetails()));
+        if (player.getRoomUser().getRoom() != null) {
+            player.getRoomUser().getRoom().send(new FIGURE_CHANGE(
+                    player.getRoomUser().getInstanceId(), player.getDetails()));
+        }
+        return true;
+    }
+
+    /** Called by the existing one-second game loop, including players outside rooms. */
+    public static void refreshExpiredSubscription(Player player) {
+        // A player enters the online list before login has finished loading badges.
+        if (player.getDetails().getBadges() != null
+                && player.getDetails().getClubExpiration() > 0 && !player.getDetails().hasClubSubscription()) {
+            player.refreshClub();
+        }
+    }
+
+    /** Refresh Club badges, removing expired membership and its exclusive hair. */
     public static void refreshBadge(Player player) {
+        refreshFigure(player);
         if (!player.getDetails().hasClubSubscription()) {
             // If the database still thinks we have Habbo club even after it expired, reset it back to 0.
             if (player.getDetails().getClubExpiration() > 0) {

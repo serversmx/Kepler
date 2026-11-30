@@ -102,6 +102,7 @@ public class Player extends Entity {
         this.details.resetNextHandout();
 
         this.send(new LOGIN());
+        ClubSubscription.refreshFigure(this);
         this.refreshFuserights();
 
         if (GameConfiguration.getInstance().getBoolean("welcome.message.enabled")) {
@@ -127,11 +128,9 @@ public class Player extends Entity {
      * Refresh club for player.
      */
     public void refreshClub() {
-        if (this.details.hasClubSubscription()) {
-            //if (this.getVersion() <= 17) {
-                this.send(new AVAILABLE_SETS("[" + GameConfiguration.getInstance().getString("users.figure.parts.club") + "]"));
-            //}
-        }
+        String sets = this.details.hasClubSubscription()
+                ? "users.figure.parts.club" : "users.figure.parts.default";
+        this.send(new AVAILABLE_SETS("[" + GameConfiguration.getInstance().getString(sets) + "]"));
 
         ClubSubscription.refreshBadge(this);
         ClubSubscription.sendHcDays(this);

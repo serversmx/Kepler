@@ -4,6 +4,7 @@ import org.alexdev.kepler.dao.mysql.CurrencyDao;
 import org.alexdev.kepler.dao.mysql.PlayerDao;
 import org.alexdev.kepler.dao.mysql.SettingsDao;
 import org.alexdev.kepler.game.catalogue.RareManager;
+import org.alexdev.kepler.game.club.ClubSubscription;
 import org.alexdev.kepler.game.events.EventsManager;
 import org.alexdev.kepler.game.item.Item;
 import org.alexdev.kepler.game.item.ItemManager;
@@ -58,6 +59,7 @@ public class GameScheduler implements Runnable {
             PlayerManager.getInstance().checkPlayerPeak();
 
             for (Player player : PlayerManager.getInstance().getPlayers()) {
+                ClubSubscription.refreshExpiredSubscription(player);
                 if (player.getRoomUser().getRoom() != null) {
 
                     // If their sleep timer is now lower than the current time, make them sleep.

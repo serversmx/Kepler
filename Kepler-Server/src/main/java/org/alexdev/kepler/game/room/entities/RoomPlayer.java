@@ -9,6 +9,7 @@ import org.alexdev.kepler.game.item.Item;
 import org.alexdev.kepler.game.item.OneWayGate;
 import org.alexdev.kepler.game.item.base.ItemBehaviour;
 import org.alexdev.kepler.game.player.Player;
+import org.alexdev.kepler.game.player.ClubFigurePolicy;
 import org.alexdev.kepler.game.room.RoomManager;
 import org.alexdev.kepler.game.room.managers.RoomTradeManager;
 import org.alexdev.kepler.game.triggers.GameLobbyTrigger;
@@ -174,9 +175,14 @@ public class RoomPlayer extends RoomEntity {
         var newDetails = PlayerDao.getDetails(this.player.getDetails().getId());
 
         // Reload figure, gender and motto
-        this.player.getDetails().setFigure(newDetails.getFigure());
+        String figure = ClubFigurePolicy.normalise(newDetails.getFigure(),
+                this.player.getDetails().hasClubSubscription());
+        this.player.getDetails().setFigure(figure);
         this.player.getDetails().setSex(newDetails.getSex());
         this.player.getDetails().setMotto(newDetails.getMotto());
+        if (!java.util.Objects.equals(figure, newDetails.getFigure())) {
+            PlayerDao.saveDetails(this.player.getDetails());
+        }
 
         // Send refresh to user
         this.player.send(new USER_OBJECT(this.player.getDetails()));
