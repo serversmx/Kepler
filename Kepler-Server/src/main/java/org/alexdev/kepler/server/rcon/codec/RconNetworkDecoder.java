@@ -4,8 +4,8 @@ import io.netty.buffer.ByteBuf;
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.handler.codec.ByteToMessageDecoder;
 import org.alexdev.kepler.server.rcon.messages.RconMessage;
-import org.alexdev.kepler.util.StringUtil;
 
+import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.List;
 
@@ -100,7 +100,8 @@ public class RconNetworkDecoder extends ByteToMessageDecoder {
             return null;
         }
 
-        return new String(data, StringUtil.getCharset());
+        // The CMS sends UTF-8; ISO-8859-1 belongs only to the legacy game protocol.
+        return new String(data, StandardCharsets.UTF_8);
     }
 
     /**
