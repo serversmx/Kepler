@@ -2388,7 +2388,8 @@ CREATE TABLE IF NOT EXISTS `items_photos` (
 CREATE TABLE IF NOT EXISTS `items_teleporter_links` (
   `item_id` int(11) NOT NULL,
   `linked_id` int(11) NOT NULL,
-  UNIQUE KEY `item_id` (`item_id`)
+  UNIQUE KEY `item_id` (`item_id`),
+  KEY `idx_teleporter_linked_id` (`linked_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 -- Dumping data for table kepler.items_teleporter_links: ~0 rows (approximately)

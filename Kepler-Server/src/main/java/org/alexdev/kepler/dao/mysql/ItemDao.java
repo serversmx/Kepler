@@ -205,31 +205,75 @@ public class ItemDao {
      * @param items the list of items
      */
     public static void deleteItems(List<Integer> items) {
-        if (items.size() > 0) {
-            Connection sqlConnection = null;
-            PreparedStatement preparedStatement = null;
+        if (items.isEmpty()) {
+            return;
+        }
 
+        Connection sqlConnection = null;
+        try {
+            sqlConnection = Storage.getStorage().getConnection();
+            deleteItems(sqlConnection, items);
+        } catch (Exception e) {
+            Storage.logError(e);
+        } finally {
+            Storage.closeSilently(sqlConnection);
+        }
+    }
+
+    static void deleteItems(Connection sqlConnection, List<Integer> items) throws SQLException {
+        if (items.isEmpty()) {
+            return;
+        }
+
+        boolean previousAutoCommit = sqlConnection.getAutoCommit();
+        sqlConnection.setAutoCommit(false);
+        Exception transactionFailure = null;
+        boolean rollbackFailed = false;
+        try {
+            deleteItemRows(sqlConnection, items);
+            sqlConnection.commit();
+        } catch (SQLException | RuntimeException e) {
+            transactionFailure = e;
             try {
-                sqlConnection = Storage.getStorage().getConnection();
-                preparedStatement = Storage.getStorage().prepare("DELETE FROM items WHERE id = ?", sqlConnection);
-                sqlConnection.setAutoCommit(false);
-
-                for (Integer itemId : items) {
-                    preparedStatement.setInt(1, itemId);
-                    preparedStatement.addBatch();
-                }
-
-                preparedStatement.executeBatch();
-                sqlConnection.commit();
-
-            } catch (Exception e) {
-                Storage.logError(e);
-                try { if (sqlConnection != null) sqlConnection.rollback(); } catch (Exception ignored) {}
-            } finally {
-                try { if (sqlConnection != null) sqlConnection.setAutoCommit(true); } catch (Exception ignored) {}
-                Storage.closeSilently(preparedStatement);
-                Storage.closeSilently(sqlConnection);
+                sqlConnection.rollback();
+            } catch (SQLException rollbackFailure) {
+                e.addSuppressed(rollbackFailure);
+                rollbackFailed = true;
             }
+            throw e;
+        } finally {
+            // Enabling auto-commit after a failed rollback could commit partial work.
+            // The owning wrapper closes the connection instead.
+            if (!rollbackFailed) {
+                try {
+                    sqlConnection.setAutoCommit(previousAutoCommit);
+                } catch (SQLException restoreFailure) {
+                    if (transactionFailure != null) {
+                        transactionFailure.addSuppressed(restoreFailure);
+                    } else {
+                        throw restoreFailure;
+                    }
+                }
+            }
+        }
+    }
+
+    /** Delete references and items inside the caller's transaction. */
+    private static void deleteItemRows(Connection sqlConnection, List<Integer> items) throws SQLException {
+        try (PreparedStatement deleteLinks = sqlConnection.prepareStatement(
+                "DELETE FROM items_teleporter_links WHERE item_id = ? OR linked_id = ?");
+             PreparedStatement deleteItems = sqlConnection.prepareStatement("DELETE FROM items WHERE id = ?")) {
+            for (Integer itemId : items) {
+                // Remove both directions, leaving the surviving teleporter item intact.
+                deleteLinks.setInt(1, itemId);
+                deleteLinks.setInt(2, itemId);
+                deleteLinks.addBatch();
+                deleteItems.setInt(1, itemId);
+                deleteItems.addBatch();
+            }
+
+            deleteLinks.executeBatch();
+            deleteItems.executeBatch();
         }
     }
 
@@ -242,7 +286,6 @@ public class ItemDao {
     public static int redeemCreditItem(int amount, int itemID, int userID) {
         int updatedAmount = -1;
         Connection conn = null;
-        PreparedStatement deleteQuery = null;
         PreparedStatement updateQuery = null;
         PreparedStatement fetchQuery = null;
         ResultSet row = null;
@@ -253,9 +296,7 @@ public class ItemDao {
             // We disable autocommit to make sure the following queries share the same atomic transaction
             conn.setAutoCommit(false);
 
-            deleteQuery = Storage.getStorage().prepare("DELETE FROM items WHERE id = ?", conn);
-            deleteQuery.setInt(1, itemID);
-            deleteQuery.execute();
+            deleteItemRows(conn, List.of(itemID));
 
             // Increase credits
             updateQuery = Storage.getStorage().prepare("UPDATE users SET credits = credits + ? WHERE id = ?", conn);
@@ -290,13 +331,12 @@ public class ItemDao {
             Storage.logError(e);
         } finally {
             try {
-                conn.setAutoCommit(true);
+                if (conn != null) conn.setAutoCommit(true);
             } catch (SQLException ce) {
                 Storage.logError(ce);
             }
 
             Storage.closeSilently(row);
-            Storage.closeSilently(deleteQuery);
             Storage.closeSilently(updateQuery);
             Storage.closeSilently(fetchQuery);
             Storage.closeSilently(conn);
