@@ -236,7 +236,7 @@ public class ClubSubscription {
     /** Persist and broadcast only when an expired/free account still wears VIP hair. */
     public static boolean refreshFigure(Player player) {
         String previous = player.getDetails().getFigure();
-        String figure = ClubFigurePolicy.normalise(previous, player.getDetails().hasClubSubscription());
+        String figure = ClubFigurePolicy.normalise(previous, player.getDetails().hasClubSubscription(), player.getDetails().getSex());
         if (java.util.Objects.equals(previous, figure)) {
             return false;
         }

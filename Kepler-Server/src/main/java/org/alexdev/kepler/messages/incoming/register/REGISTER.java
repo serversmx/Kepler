@@ -99,7 +99,7 @@ public class REGISTER implements MessageEvent {
             return;
 
         // Registration creates a free account; no Club entitlement exists yet.
-        figure = ClubFigurePolicy.normalise(figure, false);
+        figure = ClubFigurePolicy.normalise(figure, false, gender.isEmpty() ? 'M' : gender.charAt(0));
         PlayerDao.register(username, hashedPassword, figure, gender, email, birthday);
         //System.out.println(name + " / " + figure + " / " + gender + " / " + email + " / " + birthday + " / " + password);
     }

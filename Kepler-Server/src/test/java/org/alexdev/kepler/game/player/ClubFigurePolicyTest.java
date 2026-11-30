@@ -29,4 +29,34 @@ class ClubFigurePolicyTest {
         }
         assertThat(ClubFigurePolicy.normalise(null, false)).isNull();
     }
+
+    @Test
+    void expandedSetsPreserveEveryPaletteIndexAndUseModelsOnlyInLegacyFormat() throws Exception {
+        try (var stream = getClass().getResourceAsStream("/figures/club-hair-mapping.json");
+             var reader = new java.io.InputStreamReader(stream, java.nio.charset.StandardCharsets.UTF_8)) {
+            for (var value : com.google.gson.JsonParser.parseReader(reader).getAsJsonArray()) {
+                var row = value.getAsJsonObject();
+                String set = row.get("set").getAsString();
+                String fallback = row.get("fallback_set").getAsString();
+                String model = row.get("model").getAsString();
+                String fallbackModel = String.format("%03d", row.get("fallback_model").getAsInt());
+                char sex = row.get("sex").getAsString().charAt(0);
+                for (int color = 1; color <= row.getAsJsonArray("colors").size(); color++) {
+                    String tail = String.format("%02d18001270012900121003", color);
+                    assertThat(ClubFigurePolicy.normalise(set + tail, false, sex)).isEqualTo(fallback + tail);
+                    assertThat(ClubFigurePolicy.normalise(set + tail, true, sex)).isEqualTo(set + tail);
+                    String lookTail = "-" + color + ".ch-210-3";
+                    assertThat(ClubFigurePolicy.normalise("hr-0" + set + lookTail, false, sex))
+                            .isEqualTo("hr-" + fallback + lookTail);
+                }
+                String rgbTail = "/103,78,59&ch=202/139,24,32";
+                assertThat(ClubFigurePolicy.normalise("hr=0" + model + rgbTail, false, sex))
+                        .isEqualTo("hr=" + fallbackModel + rgbTail);
+            }
+        }
+        for (String figure : new String[]{"hr=916/103,78,59", "hr=921/103,78,59", "hr-904-1.ch-911-1", "hr-926-1.ch-917-1", "hr-905-45.sh-905-68", "hr-906-45.sh-906-68", "hr-907-45.sh-907-68", "hr-908-45.sh-908-68", "1050118001270019050121003", "1050118001270019060121003", "1050118001270019070121003", "1050118001270019080121003", "hr-500-45.sh-905-68", "hr-540-45.sh-906-68", "hr-545-45.sh-907-68", "hr-550-45.sh-908-68"}) {
+            assertThat(ClubFigurePolicy.normalise(figure, false, 'F')).isEqualTo(figure);
+        }
+    }
+
 }

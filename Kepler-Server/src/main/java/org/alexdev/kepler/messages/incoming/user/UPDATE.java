@@ -61,19 +61,19 @@ public class UPDATE implements MessageEvent {
             updatedMotto = true;
         }
 
-        Object figure = PlayerManager.getInstance().getRegisterValue(registerValues, "figure");
-        boolean updatedFigure = false;
-        if (figure != null) {
-            player.getDetails().setFigure(ClubFigurePolicy.normalise(
-                    (String) figure, player.getDetails().hasClubSubscription()));
-            updatedFigure = true;
-        }
-
         Object sex = PlayerManager.getInstance().getRegisterValue(registerValues, "sex");
         boolean updatedSex = false;
         if (sex != null && ((String) sex).length() > 0) {
             player.getDetails().setSex(Character.toUpperCase(((String) sex).toCharArray()[0]));
             updatedSex = true;
+        }
+
+        Object figure = PlayerManager.getInstance().getRegisterValue(registerValues, "figure");
+        boolean updatedFigure = false;
+        if (figure != null) {
+            player.getDetails().setFigure(ClubFigurePolicy.normalise(
+                    (String) figure, player.getDetails().hasClubSubscription(), player.getDetails().getSex()));
+            updatedFigure = true;
         }
 
         PlayerDao.saveDetails(player.getDetails());

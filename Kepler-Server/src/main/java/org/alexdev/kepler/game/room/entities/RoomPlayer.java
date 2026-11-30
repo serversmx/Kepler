@@ -176,7 +176,7 @@ public class RoomPlayer extends RoomEntity {
 
         // Reload figure, gender and motto
         String figure = ClubFigurePolicy.normalise(newDetails.getFigure(),
-                this.player.getDetails().hasClubSubscription());
+                this.player.getDetails().hasClubSubscription(), newDetails.getSex());
         this.player.getDetails().setFigure(figure);
         this.player.getDetails().setSex(newDetails.getSex());
         this.player.getDetails().setMotto(newDetails.getMotto());

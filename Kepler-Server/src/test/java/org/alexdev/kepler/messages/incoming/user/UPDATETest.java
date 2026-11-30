@@ -51,7 +51,7 @@ class UPDATETest {
 
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.MethodSource("normalEditorFigures")
-    void normalProfileSaveRequiresActiveClubForVipHairAndPreservesMottoAndSso(boolean activeClub, String figure, String expected) throws Exception {
+    void normalProfileSaveRequiresActiveClubForVipHairAndPreservesMottoAndSso(boolean activeClub, String figure, String expected, String sex) throws Exception {
         var player = mock(Player.class);
         var details = new PlayerDetails();
         details.markSsoAuthenticated("active-ticket");
@@ -60,14 +60,15 @@ class UPDATETest {
         when(player.getDetails()).thenReturn(details);
         when(player.getRoomUser()).thenReturn(mock(RoomPlayer.class));
         var reader = mock(NettyRequest.class);
-        when(reader.remainingBytes()).thenReturn(new byte[]{1}, new byte[]{1}, new byte[0]);
-        when(reader.readBase64()).thenReturn(4, 6);
-        when(reader.readString()).thenReturn(figure, "Mision intacta");
+        when(reader.remainingBytes()).thenReturn(new byte[]{1}, new byte[]{1}, new byte[]{1}, new byte[0]);
+        when(reader.readBase64()).thenReturn(4, 6, 5);
+        when(reader.readString()).thenReturn(figure, "Mision intacta", sex);
         var manager = new PlayerManager();
         try (var managers = mockStatic(PlayerManager.class); var dao = mockStatic(PlayerDao.class)) {
             managers.when(PlayerManager::getInstance).thenReturn(manager);
             new UPDATE().handle(player, reader);
             assertThat(details.getFigure()).isEqualTo(expected);
+            assertThat(details.getSex()).isEqualTo(sex.charAt(0));
             assertThat(details.getMotto()).isEqualTo("Mision intacta");
             assertThat(details.matchesProfileAuthToken("active-ticket")).isTrue();
             dao.verify(() -> PlayerDao.saveDetails(details));
@@ -86,12 +87,20 @@ class UPDATETest {
                 var fixture = value.getAsJsonObject();
                 String figure = fixture.get("figure").getAsString();
                 values.add(org.junit.jupiter.params.provider.Arguments.of(
-                        fixture.get("audience").getAsString().equals("club"), figure, figure));
+                        fixture.get("audience").getAsString().equals("club"), figure, figure, fixture.get("sex").getAsString()));
             }
             values.add(org.junit.jupiter.params.provider.Arguments.of(false,
-                    "9011918501275343000621022", "1051918501275343000621022"));
+                    "9011918501275343000621022", "1051918501275343000621022", "M"));
             values.add(org.junit.jupiter.params.provider.Arguments.of(false,
-                    "9030818501275343000621022", "1650818501275343000621022"));
+                    "9030818501275343000621022", "1650818501275343000621022", "M"));
+            values.add(org.junit.jupiter.params.provider.Arguments.of(false,
+                    "hr=911/103,78,59&ch=202/139,24,32", "hr=003/103,78,59&ch=202/139,24,32", "F"));
+            for (var pair : new String[][]{{"922", "500"}, {"923", "540"}, {"924", "545"}, {"925", "550"}}) {
+                String look = "hr-" + pair[0] + "-45.sh-905-68.ch-635-66";
+                values.add(org.junit.jupiter.params.provider.Arguments.of(false, look,
+                        "hr-" + pair[1] + "-45.sh-905-68.ch-635-66", "F"));
+                values.add(org.junit.jupiter.params.provider.Arguments.of(true, look, look, "F"));
+            }
             return values.stream();
         }
     }
